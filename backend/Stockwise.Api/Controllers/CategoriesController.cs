@@ -1,4 +1,5 @@
 ﻿using Microsoft.AspNetCore.Mvc;
+using Stockwise.Api.Abstractions;
 using Stockwise.Api.Dtos;
 using Stockwise.Api.Services;
 

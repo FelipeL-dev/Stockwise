@@ -18,5 +18,9 @@ public class Product
     
     public Category Category { get; set; } = null!;
     
+    public int BusinessId { get; set; }
+
+    public Business Business { get; set; } = null!;
+    
     public ICollection<StockMovement> StockMovements { get; set; } = new HashSet<StockMovement>();
 }

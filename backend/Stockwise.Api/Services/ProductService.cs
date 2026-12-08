@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Stockwise.Api.Abstractions;
 using Stockwise.Api.Data;
 using Stockwise.Api.Dtos;
 using Stockwise.Api.Entities;

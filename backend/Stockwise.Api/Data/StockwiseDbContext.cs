@@ -1,30 +1,86 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Stockwise.Api.Entities;
 
 namespace Stockwise.Api.Data;
 
-
-public class StockwiseDbContext : DbContext
+public class StockwiseDbContext : IdentityDbContext<ApplicationUser>
 {
-    
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
+        // ApplicationUser configuration
+        modelBuilder.Entity<ApplicationUser>(entity =>
+        {
+            entity.Property(u => u.FirstName)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(u => u.LastName)
+                .IsRequired()
+                .HasMaxLength(100);
+        });
+
+        // Business configuration
+        modelBuilder.Entity<Business>(entity =>
+        {
+            entity.Property(b => b.Name)
+                .IsRequired()
+                .HasMaxLength(150);
+        });
+
+        // BusinessMember configuration
+        modelBuilder.Entity<BusinessMember>(entity =>
+        {
+            entity.HasIndex(bm => new { bm.UserId, bm.BusinessId })
+                .IsUnique();
+
+            entity.HasOne(bm => bm.User)
+                .WithMany(u => u.BusinessMemberships)
+                .HasForeignKey(bm => bm.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(bm => bm.Business)
+                .WithMany(b => b.BusinessMembers)
+                .HasForeignKey(bm => bm.BusinessId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Category configuration
+        modelBuilder.Entity<Category>(entity =>
+        {
+            entity.HasAlternateKey(c => new { c.Id, c.BusinessId });
+
+            entity.HasOne(c => c.Business)
+                .WithMany(b => b.Categories)
+                .HasForeignKey(c => c.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Product configuration
         modelBuilder.Entity<Product>(entity =>
         {
-            entity.HasIndex(p => p.Sku)
+            entity.HasIndex(p => new { p.BusinessId, p.Sku })
                 .IsUnique();
 
             entity.Property(p => p.Price)
                 .HasPrecision(12, 2);
 
+            entity.HasOne(p => p.Business)
+                .WithMany(b => b.Products)
+                .HasForeignKey(p => p.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
+
             entity.HasOne(p => p.Category)
                 .WithMany(c => c.Products)
-                .HasForeignKey(p => p.CategoryId)
+                .HasForeignKey(p => new { p.CategoryId, p.BusinessId })
+                .HasPrincipalKey(c => new { c.Id, c.BusinessId })
                 .OnDelete(DeleteBehavior.Restrict);
         });
-        
+
+        // StockMovement configuration
         modelBuilder.Entity<StockMovement>(entity =>
         {
             entity.HasOne(sm => sm.Product)
@@ -33,10 +89,13 @@ public class StockwiseDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
     }
+
     public DbSet<Product> Products { get; set; } = null!;
     public DbSet<Category> Categories { get; set; } = null!;
-    
     public DbSet<StockMovement> StockMovements { get; set; } = null!;
+    public DbSet<Business> Businesses { get; set; } = null!;
+    public DbSet<BusinessMember> BusinessMembers { get; set; } = null!;
+
     public StockwiseDbContext(DbContextOptions<StockwiseDbContext> options)
         : base(options)
     {

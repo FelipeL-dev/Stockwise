@@ -3,6 +3,7 @@ using Stockwise.Api.Data;
 using Stockwise.Api.Dtos;
 using Stockwise.Api.Entities;
 using Stockwise.Api.Exceptions;
+using Stockwise.Api.Abstractions;
 
 namespace Stockwise.Api.Services;
 

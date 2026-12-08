@@ -11,31 +11,42 @@ public class GlobalExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
-        if (exception is not NotFoundException &&
-            exception is not BusinessException)
+        var problemDetails = exception switch
         {
-            return false;
-        }
-
-        ProblemDetails problemDetails;
-
-        if (exception is NotFoundException)
-        {
-            problemDetails = new ProblemDetails
+            NotFoundException => new ProblemDetails
             {
                 Status = StatusCodes.Status404NotFound,
                 Title = "Resource not found",
                 Detail = exception.Message
-            };
-        }
-        else
-        {
-            problemDetails = new ProblemDetails
+            },
+
+            BusinessException => new ProblemDetails
             {
                 Status = StatusCodes.Status400BadRequest,
                 Title = "Business rule violation",
                 Detail = exception.Message
-            };
+            },
+
+            UnauthorizedAccessException => new ProblemDetails
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Unauthorized",
+                Detail = exception.Message
+            },
+
+            AuthenticatedUserNotInBusinessException => new ProblemDetails
+            {
+                Status = StatusCodes.Status403Forbidden,
+                Title = "Forbidden",
+                Detail = exception.Message
+            },
+
+            _ => null
+        };
+
+        if (problemDetails is null)
+        {
+            return false;
         }
 
         httpContext.Response.StatusCode = problemDetails.Status!.Value;

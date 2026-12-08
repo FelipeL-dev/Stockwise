@@ -1,6 +1,6 @@
 ﻿using Stockwise.Api.Dtos;
 
-namespace Stockwise.Api.Services;
+namespace Stockwise.Api.Abstractions;
 
 public interface IStockMovementService
 {
