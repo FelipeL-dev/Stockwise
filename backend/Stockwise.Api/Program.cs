@@ -25,6 +25,7 @@ builder.Services.AddScoped<ICurrentUser, CurrentUserService>();
 builder.Services.AddScoped<ICurrentBusiness, CurrentBusinessService>();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddScoped<IAuthService, AuthService>();
 
 builder.Services
     .AddIdentityCore<ApplicationUser>()

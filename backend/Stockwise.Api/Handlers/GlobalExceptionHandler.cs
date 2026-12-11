@@ -33,6 +33,19 @@ public class GlobalExceptionHandler : IExceptionHandler
                 Title = "Unauthorized",
                 Detail = exception.Message
             },
+            
+            IdentityOperationException identityException => new ProblemDetails
+            {
+                Status = StatusCodes.Status400BadRequest,
+                Title = "Identity operation failed",
+                Detail = string.Join(" ", identityException.Errors)
+            },
+            
+            InvalidCredentialsException => new ProblemDetails()
+            {
+                Status = StatusCodes.Status401Unauthorized,
+                Title = "Invalid credentials",
+            },
 
             AuthenticatedUserNotInBusinessException => new ProblemDetails
             {
