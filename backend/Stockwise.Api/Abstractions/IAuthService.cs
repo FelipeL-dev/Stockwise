@@ -9,5 +9,5 @@ public interface IAuthService
     Task RegisterUserAndBusinessAsync(
         RegisterUserAndBusinessRequestDto request);
     
-    Task<LoginResponseDto> LoginAsync(LoginRequestDto request);
+    Task<TokenResponseDto> LoginAsync(LoginRequestDto request);
 }

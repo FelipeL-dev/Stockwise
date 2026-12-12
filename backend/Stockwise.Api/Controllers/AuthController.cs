@@ -31,10 +31,10 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
-    public async Task<ActionResult<LoginResponseDto>> Login(
+    public async Task<ActionResult<TokenResponseDto>> Login(
         LoginRequestDto request)
     {
-        LoginResponseDto response = await _authService.LoginAsync(request);
+        TokenResponseDto response = await _authService.LoginAsync(request);
         return Ok(response);
     }
 }

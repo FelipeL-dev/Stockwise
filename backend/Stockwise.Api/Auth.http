@@ -1,0 +1,66 @@
+﻿
+@baseUrl = http://localhost:5223
+@testEmail = felipe.test@example.com
+@testPassword = TestPassword123!
+@businessEmail = felipe.business@example.com
+
+### 1. Register user
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "firstName": "Felipe",
+  "lastName": "Test",
+  "email": "{{testEmail}}",
+  "password": "{{testPassword}}"
+}
+
+### 2. Register duplicate user (expect 400)
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "firstName": "Felipe",
+  "lastName": "Test",
+  "email": "{{testEmail}}",
+  "password": "{{testPassword}}"
+}
+
+### 3. Login with valid credentials (expect 200)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "{{testPassword}}"
+}
+
+### 4. Login with incorrect password (expect 401)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "WrongPassword123!"
+}
+
+### 5. Login with nonexistent email (expect 401)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "nonexistent@example.com",
+  "password": "{{testPassword}}"
+}
+
+### 6. Register user and business
+POST {{baseUrl}}/api/auth/register-with-business
+Content-Type: application/json
+
+{
+  "firstName": "Business",
+  "lastName": "Owner",
+  "email": "{{businessEmail}}",
+  "password": "{{testPassword}}",
+  "businessName": "Test Business"
+}

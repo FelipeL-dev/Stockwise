@@ -4,5 +4,10 @@ namespace Stockwise.Api.Abstractions;
 
 public interface IBusinessService
 {
-    Task CreateBusinessAsync(RegisterBusinessRequestDto request);
+    Task<TokenResponseDto> CreateBusinessAsync(RegisterBusinessRequestDto request);
+
+    Task<TokenResponseDto> SelectBusinessAsync(BusinessSelectRequestDto request);
+
+    Task<ICollection<BusinessResponseDto>> GetUserBusiness();
+
 }

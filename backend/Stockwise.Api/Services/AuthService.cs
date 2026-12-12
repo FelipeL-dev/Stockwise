@@ -1,8 +1,5 @@
-﻿using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.IdentityModel.Tokens;
+﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Stockwise.Api.Abstractions;
 using Stockwise.Api.Data;
 using Stockwise.Api.Dtos.Auth;
@@ -16,45 +13,18 @@ public class AuthService : IAuthService
 {
     private readonly UserManager<ApplicationUser> _userManager;
     private readonly StockwiseDbContext _context;
-    private readonly IConfiguration _configuration;
+    private readonly  ITokenService _tokenService;
 
     public AuthService(
         UserManager<ApplicationUser> userManager,
         StockwiseDbContext context,
-        IConfiguration configuration)
+        ITokenService tokenService)
     {
         _userManager = userManager;
         _context = context;
-        _configuration = configuration;
+        _tokenService = tokenService;
     }
     
-    private string GenerateAccessToken(ApplicationUser user, DateTime expiresAt)
-    {
-        var claims = new List<Claim>
-        {
-            new(ClaimTypes.NameIdentifier, user.Id),
-            new(ClaimTypes.Email, user.Email!)
-        };
-
-        var key = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(_configuration["Jwt:Key"]!)
-        );
-
-        var credentials = new SigningCredentials(
-            key,
-            SecurityAlgorithms.HmacSha256
-        );
-
-        var token = new JwtSecurityToken(
-            issuer: _configuration["Jwt:Issuer"],
-            audience: _configuration["Jwt:Audience"],
-            claims: claims,
-            expires: expiresAt,
-            signingCredentials: credentials
-        );
-
-        return new JwtSecurityTokenHandler().WriteToken(token);
-    }
 
     public async Task RegisterAsync(RegisterRequestDto request)
     {
@@ -123,27 +93,30 @@ public class AuthService : IAuthService
         
     }
 
-    public async Task<LoginResponseDto> LoginAsync(LoginRequestDto request)
+    public async Task<TokenResponseDto> LoginAsync(LoginRequestDto request)
     {
         var user = await _userManager.FindByEmailAsync(request.Email);
-        if (user == null)
-            throw new InvalidCredentialsException("Invalid credentials");
-        
-        bool isPasswordCorrect = await _userManager.CheckPasswordAsync(user, request.Password);
-        
-        if (!isPasswordCorrect)
-            throw new InvalidCredentialsException("Invalid credentials");
 
-        var expiresAt = DateTime.UtcNow.AddMinutes(15);
-
-        LoginResponseDto loginResponse = new()
+        if (user is null ||
+            !await _userManager.CheckPasswordAsync(user, request.Password))
         {
-            AccessToken = GenerateAccessToken(user, expiresAt),
-            ExpiresAt = expiresAt
-        };
-            
-            
-        return loginResponse;
+            throw new InvalidCredentialsException("Invalid credentials");
+        }
+
+        var memberships = await _context.BusinessMembers
+            .Where(bm => bm.UserId == user.Id)
+            .ToListAsync();
+
+        if (memberships.Count == 1)
+        {
+            return _tokenService.GenerateAccessToken(
+                user,
+                memberships[0].BusinessId
+            );
+        }
+
+        return _tokenService.GenerateAccessToken(user);
     }
+
     
 }

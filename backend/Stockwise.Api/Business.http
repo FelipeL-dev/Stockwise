@@ -1,0 +1,108 @@
+﻿
+@baseUrl = http://localhost:5223
+@testEmail = felipe.business.test@example.com
+@testPassword = TestPassword123!
+
+### 1. Register a test user
+POST {{baseUrl}}/api/auth/register
+Content-Type: application/json
+
+{
+  "firstName": "Business",
+  "lastName": "Tester",
+  "email": "{{testEmail}}",
+  "password": "{{testPassword}}"
+}
+
+### 2. Login (should return an identity-only token)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "{{testPassword}}"
+}
+
+> {%
+    client.test("Login successful", function() {
+        client.assert(response.status === 200);
+        client.assert(response.body.accessToken !== undefined);
+    });
+    client.global.set("token", response.body.accessToken);
+%}
+
+### 3. Get businesses (should return an empty array)
+GET {{baseUrl}}/api/business
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("No businesses registered", function() {
+        client.assert(response.status === 200);
+        client.assert(response.body.length === 0);
+    });
+%}
+
+### 4. Create a business
+POST {{baseUrl}}/api/business
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "businessName": "Stockwise Test Business"
+}
+
+> {%
+    client.test("Business created successfully", function() {
+        client.assert(response.status === 200);
+        client.assert(response.body.accessToken !== undefined);
+    });
+    client.global.set("token", response.body.accessToken);
+%}
+
+### 5. Get businesses (should now contain one business)
+GET {{baseUrl}}/api/business
+Authorization: Bearer {{token}}
+
+> {%
+    client.test("Business appears in membership list", function() {
+        client.assert(response.status === 200);
+        client.assert(response.body.length === 1);
+        client.assert(response.body[0].name === "Stockwise Test Business");
+        client.assert(response.body[0].role === 1);
+    });
+    client.global.set("businessId", response.body[0].id);
+%}
+
+### 6. Login again (should automatically select the only business)
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{testEmail}}",
+  "password": "{{testPassword}}"
+}
+
+> {%
+    client.test("Login returns a business-scoped token", function() {
+        client.assert(response.status === 200);
+        client.assert(response.body.accessToken !== undefined);
+    });
+    client.global.set("token", response.body.accessToken);
+%}
+
+### 7. Select the business explicitly
+POST {{baseUrl}}/api/business/select
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "businessId": {{businessId}}
+}
+
+> {%
+    client.test("Business selection successful", function() {
+        client.assert(response.status === 200);
+        client.assert(response.body.accessToken !== undefined);
+    });
+    client.global.set("token", response.body.accessToken);
+%}
