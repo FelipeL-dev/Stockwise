@@ -23,4 +23,8 @@ public class Product
     public Business Business { get; set; } = null!;
     
     public ICollection<StockMovement> StockMovements { get; set; } = new HashSet<StockMovement>();
+    
+    public int? SupplierId { get; set; }
+    
+    public Supplier? Supplier { get; set; }
 }

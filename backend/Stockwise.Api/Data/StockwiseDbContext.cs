@@ -78,6 +78,12 @@ public class StockwiseDbContext : IdentityDbContext<ApplicationUser>
                 .HasForeignKey(p => new { p.CategoryId, p.BusinessId })
                 .HasPrincipalKey(c => new { c.Id, c.BusinessId })
                 .OnDelete(DeleteBehavior.Restrict);
+            
+            entity.HasOne(p => p.Supplier)
+                .WithMany(s => s.Products)
+                .HasForeignKey(p => new { p.SupplierId, p.BusinessId })
+                .HasPrincipalKey(s => new { s.Id, s.BusinessId })
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         // StockMovement configuration
@@ -87,9 +93,26 @@ public class StockwiseDbContext : IdentityDbContext<ApplicationUser>
                 .WithMany(p => p.StockMovements)
                 .HasForeignKey(sm => sm.ProductId)
                 .OnDelete(DeleteBehavior.Restrict);
+            
+            
+        });
+        
+        modelBuilder.Entity<Supplier>(entity =>
+        {
+            entity.Property(s => s.Name)
+                .IsRequired()
+                .HasMaxLength(150);
+
+            entity.HasAlternateKey(s => new { s.Id, s.BusinessId });
+
+            entity.HasOne(s => s.Business)
+                .WithMany(b => b.Suppliers)
+                .HasForeignKey(s => s.BusinessId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 
+    public DbSet<Supplier> Suppliers { get; set; } = null!;
     public DbSet<Product> Products { get; set; } = null!;
     public DbSet<Category> Categories { get; set; } = null!;
     public DbSet<StockMovement> StockMovements { get; set; } = null!;

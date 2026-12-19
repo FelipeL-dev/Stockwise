@@ -334,12 +334,17 @@ namespace Stockwise.Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<int?>("SupplierId")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("BusinessId", "Sku")
                         .IsUnique();
 
                     b.HasIndex("CategoryId", "BusinessId");
+
+                    b.HasIndex("SupplierId", "BusinessId");
 
                     b.ToTable("Products");
                 });
@@ -378,6 +383,38 @@ namespace Stockwise.Api.Migrations
                     b.HasIndex("ProductId");
 
                     b.ToTable("StockMovements");
+                });
+
+            modelBuilder.Entity("Stockwise.Api.Entities.Supplier", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text");
+
+                    b.Property<int>("BusinessId")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Email")
+                        .HasColumnType("text");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("text");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BusinessId");
+
+                    b.ToTable("Suppliers");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -476,9 +513,17 @@ namespace Stockwise.Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Stockwise.Api.Entities.Supplier", "Supplier")
+                        .WithMany("Products")
+                        .HasForeignKey("SupplierId", "BusinessId")
+                        .HasPrincipalKey("Id", "BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Business");
 
                     b.Navigation("Category");
+
+                    b.Navigation("Supplier");
                 });
 
             modelBuilder.Entity("Stockwise.Api.Entities.StockMovement", b =>
@@ -490,6 +535,17 @@ namespace Stockwise.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("Stockwise.Api.Entities.Supplier", b =>
+                {
+                    b.HasOne("Stockwise.Api.Entities.Business", "Business")
+                        .WithMany("Suppliers")
+                        .HasForeignKey("BusinessId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Business");
                 });
 
             modelBuilder.Entity("Stockwise.Api.Entities.ApplicationUser", b =>
@@ -504,6 +560,8 @@ namespace Stockwise.Api.Migrations
                     b.Navigation("Categories");
 
                     b.Navigation("Products");
+
+                    b.Navigation("Suppliers");
                 });
 
             modelBuilder.Entity("Stockwise.Api.Entities.Category", b =>
@@ -514,6 +572,11 @@ namespace Stockwise.Api.Migrations
             modelBuilder.Entity("Stockwise.Api.Entities.Product", b =>
                 {
                     b.Navigation("StockMovements");
+                });
+
+            modelBuilder.Entity("Stockwise.Api.Entities.Supplier", b =>
+                {
+                    b.Navigation("Products");
                 });
 #pragma warning restore 612, 618
         }

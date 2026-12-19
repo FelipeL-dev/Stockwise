@@ -13,4 +13,6 @@ public class Business
     public ICollection<Product> Products { get; set; } = new List<Product>();
     
     public ICollection<Category> Categories { get; set; } = new List<Category>();
+    
+    public ICollection<Supplier> Suppliers { get; set; } = new List<Supplier>();
 }
