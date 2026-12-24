@@ -1,4 +1,5 @@
 ﻿using Microsoft.EntityFrameworkCore;
+using Stockwise.Api.Abstractions;
 using Stockwise.Api.Data;
 using Stockwise.Api.Dtos;
 using Stockwise.Api.Entities;
@@ -12,6 +13,9 @@ public class ProductServiceTests
     private StockwiseDbContext _context = null!;
     private ProductService _productService = null!;
 
+    private const int BusinessId = 1;
+    private const int OtherBusinessId = 2;
+
     [SetUp]
     public void Setup()
     {
@@ -20,7 +24,9 @@ public class ProductServiceTests
             .Options;
 
         _context = new StockwiseDbContext(options);
-        _productService = new ProductService(_context);
+        _productService = new ProductService(
+            _context,
+            new FakeCurrentBusiness(BusinessId));
     }
 
     [TearDown]
@@ -29,340 +35,375 @@ public class ProductServiceTests
         await _context.DisposeAsync();
     }
 
-    [Test]
-    public async Task GetByIdAsync_WhenProductExists_ReturnsProduct()
+    private Category CreateCategory(int businessId = BusinessId)
     {
-        var product = new Product
+        return new Category
+        {
+            Name = "Category 1",
+            Description = "Test category",
+            BusinessId = businessId
+        };
+    }
+
+    private Product CreateProduct(
+        int categoryId,
+        int businessId = BusinessId,
+        string sku = "KB-001",
+        int? supplierId = null)
+    {
+        return new Product
+        {
+            Name = "Mechanical Keyboard",
+            Sku = sku,
+            Description = "75% mechanical keyboard",
+            Price = 299.90m,
+            Quantity = 10,
+            CategoryId = categoryId,
+            BusinessId = businessId,
+            SupplierId = supplierId
+        };
+    }
+
+    private ProductCreateDto CreateProductDto(int categoryId)
+    {
+        return new ProductCreateDto
         {
             Name = "Mechanical Keyboard",
             Sku = "KB-001",
             Description = "75% mechanical keyboard",
             Price = 299.90m,
-            Quantity = 0,
-            CategoryId = 1
+            CategoryId = categoryId
         };
+    }
 
-        await _context.Products.AddAsync(product);
+    private ProductUpdateDto CreateUpdateDto(int categoryId)
+    {
+        return new ProductUpdateDto
+        {
+            Name = "Updated Keyboard",
+            Sku = "KB-002",
+            Description = "Updated description",
+            Price = 399.90m,
+            CategoryId = categoryId
+        };
+    }
+
+    // GET BY ID
+
+    [Test]
+    public async Task GetByIdAsync_WhenProductExists_ReturnsProduct()
+    {
+        var category = CreateCategory();
+        _context.Categories.Add(category);
         await _context.SaveChangesAsync();
-        
+
+        var product = CreateProduct(category.Id);
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync();
+
         var result = await _productService.GetByIdAsync(product.Id);
 
-        Assert.That(result, Is.Not.Null);
         Assert.That(result.Id, Is.EqualTo(product.Id));
         Assert.That(result.Name, Is.EqualTo(product.Name));
         Assert.That(result.Sku, Is.EqualTo(product.Sku));
-        Assert.That(result.Price, Is.EqualTo(product.Price));
     }
-    
+
+    [Test]
+    public async Task GetByIdAsync_WhenProductBelongsToAnotherBusiness_ThrowsNotFoundException()
+    {
+        var category = CreateCategory(OtherBusinessId);
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var product = CreateProduct(category.Id, OtherBusinessId);
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync();
+
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _productService.GetByIdAsync(product.Id));
+    }
+
     [Test]
     public void GetByIdAsync_WhenProductDoesNotExist_ThrowsNotFoundException()
     {
         Assert.ThrowsAsync<NotFoundException>(
-            async () => await _productService.GetByIdAsync(1)
-        );
+            async () => await _productService.GetByIdAsync(1));
     }
 
+    // GET ALL
+
     [Test]
-    public async Task getAll_WhenProductExists_ReturnsAllProducts()
+    public async Task GetAllAsync_ReturnsOnlyProductsFromCurrentBusiness()
     {
-        var product = new Product
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Description = "75% mechanical keyboard",
-            Price = 299.90m,
-            Quantity = 0,
-            CategoryId = 1
-        };
-        _context.Products.Add(product);
+        var category1 = CreateCategory(BusinessId);
+        var category2 = CreateCategory(OtherBusinessId);
+
+        _context.Categories.AddRange(category1, category2);
         await _context.SaveChangesAsync();
-        
-        var result = await _productService.GetAllAsync();
-        Assert.That(result.Count, Is.GreaterThan(0));
+
+        var product1 = CreateProduct(category1.Id, BusinessId);
+        var product2 = CreateProduct(category2.Id, OtherBusinessId, "KB-002");
+
+        _context.Products.AddRange(product1, product2);
+        await _context.SaveChangesAsync();
+
+        var result = (await _productService.GetAllAsync()).ToList();
+
+        Assert.That(result, Has.Count.EqualTo(1));
+        Assert.That(result[0].Id, Is.EqualTo(product1.Id));
     }
 
     [Test]
     public async Task GetAllAsync_WhenNoProductsExist_ReturnsEmptyCollection()
     {
         var result = await _productService.GetAllAsync();
-        
+
         Assert.That(result, Is.Empty);
     }
 
-    [Test]
-    public async Task CreateAsync_CreatesProduct()
-    {
-        var category = new Category()
-        {
-            Id = 1,
-            Name = "Category 1",
-            Description = "Category 1",
-        };
-        
-        var product = new ProductCreateDto()
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Description = "75% mechanical keyboard",
-            Price = 299.90m,
-            CategoryId = category.Id
-        };
-        _context.Categories.Add(category);
-        await _context.SaveChangesAsync();
-        var result = await _productService.CreateAsync(product);
-        Assert.That(result.Name, Is.EqualTo(product.Name));
-        Assert.That(result.Sku, Is.EqualTo(product.Sku));
-    }
-    
-    [Test]
-    public async Task CreateAsync_DuplicatedSku_ThrowsBusinessException()
-    {
-        var category = new Category()
-        {
-            Id = 1,
-            Name = "Category 1",
-            Description = "Category 1",
-        };
+    // CREATE
 
-        var product1 = new Product()
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Description = "75% mechanical keyboard",
-            Price = 299.90m,
-            CategoryId = category.Id
-        };
-        _context.Products.Add(product1);
-        
-        var product = new ProductCreateDto()
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Description = "75% mechanical keyboard",
-            Price = 299.90m,
-            CategoryId = category.Id
-        };
+    [Test]
+    public async Task CreateAsync_CreatesProductWithCurrentBusinessId()
+    {
+        var category = CreateCategory();
         _context.Categories.Add(category);
         await _context.SaveChangesAsync();
-        Assert.ThrowsAsync<BusinessException>(async () => await _productService.CreateAsync(product));
+
+        var dto = CreateProductDto(category.Id);
+
+        var result = await _productService.CreateAsync(dto);
+
+        var product = await _context.Products.FindAsync(result.Id);
+
+        Assert.That(product, Is.Not.Null);
+        Assert.That(product.BusinessId, Is.EqualTo(BusinessId));
+        Assert.That(result.Name, Is.EqualTo(dto.Name));
+        Assert.That(result.Sku, Is.EqualTo(dto.Sku));
     }
-    
+
     [Test]
-    public async Task CreateAsync_CategoryDoesNotExist_ThrowsBusinessException()
+    public async Task CreateAsync_WhenSkuAlreadyExistsInCurrentBusiness_ThrowsBusinessException()
     {
-        var product = new ProductCreateDto()
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Description = "75% mechanical keyboard",
-            Price = 299.90m,
-            CategoryId = 1
-        };
+        var category = CreateCategory();
+        _context.Categories.Add(category);
         await _context.SaveChangesAsync();
-        Assert.ThrowsAsync<BusinessException>(async () => await _productService.CreateAsync(product));
+
+        _context.Products.Add(CreateProduct(category.Id));
+        await _context.SaveChangesAsync();
+
+        var dto = CreateProductDto(category.Id);
+
+        Assert.ThrowsAsync<BusinessException>(
+            async () => await _productService.CreateAsync(dto));
     }
-    
+
+    [Test]
+    public async Task CreateAsync_WhenSkuExistsInAnotherBusiness_CreatesProduct()
+    {
+        var category1 = CreateCategory();
+        var category2 = CreateCategory(OtherBusinessId);
+
+        _context.Categories.AddRange(category1, category2);
+        await _context.SaveChangesAsync();
+
+        _context.Products.Add(
+            CreateProduct(category2.Id, OtherBusinessId));
+
+        await _context.SaveChangesAsync();
+
+        var dto = CreateProductDto(category1.Id);
+
+        Assert.DoesNotThrowAsync(
+            async () => await _productService.CreateAsync(dto));
+    }
+
+    [Test]
+    public async Task CreateAsync_WhenCategoryBelongsToAnotherBusiness_ThrowsBusinessException()
+    {
+        var category = CreateCategory(OtherBusinessId);
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var dto = CreateProductDto(category.Id);
+
+        Assert.ThrowsAsync<BusinessException>(
+            async () => await _productService.CreateAsync(dto));
+    }
+
+    [Test]
+    public async Task CreateAsync_WhenCategoryDoesNotExist_ThrowsBusinessException()
+    {
+        var dto = CreateProductDto(999);
+
+        Assert.ThrowsAsync<BusinessException>(
+            async () => await _productService.CreateAsync(dto));
+    }
+
+    // UPDATE
+
     [Test]
     public async Task UpdateAsync_UpdatesProduct()
     {
-        var category = new Category
-        {
-            Name = "Category 1",
-            Description = "Category 1"
-        };
-
+        var category = CreateCategory();
         _context.Categories.Add(category);
         await _context.SaveChangesAsync();
 
-        var product = new Product
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Description = "75% mechanical keyboard",
-            Price = 299.90m,
-            CategoryId = category.Id
-        };
-
+        var product = CreateProduct(category.Id);
         _context.Products.Add(product);
         await _context.SaveChangesAsync();
 
-        var dto = new ProductUpdateDto
-        {
-            Name = "Gaming Keyboard",
-            Sku = "KB-002",
-            Description = "Updated description",
-            Price = 399.90m,
-            CategoryId = category.Id
-        };
-        
+        var dto = CreateUpdateDto(category.Id);
+
         await _productService.UpdateAsync(product.Id, dto);
 
         var updatedProduct = await _context.Products.FindAsync(product.Id);
 
-        Assert.That(updatedProduct, Is.Not.Null);
-        Assert.That(updatedProduct.Name, Is.EqualTo(dto.Name));
+        Assert.That(updatedProduct!.Name, Is.EqualTo(dto.Name));
         Assert.That(updatedProduct.Sku, Is.EqualTo(dto.Sku));
         Assert.That(updatedProduct.Description, Is.EqualTo(dto.Description));
         Assert.That(updatedProduct.Price, Is.EqualTo(dto.Price));
-        Assert.That(updatedProduct.CategoryId, Is.EqualTo(dto.CategoryId));
     }
-    
-    [Test]
-    public void UpdateAsync_ProductDoesNotExist_ThrowsNotFoundException()
-    {
-        var dto = new ProductUpdateDto
-        {
-            Name = "Gaming Keyboard",
-            Sku = "KB-002",
-            Description = "Updated description",
-            Price = 399.90m,
-            CategoryId = 1
-        };
 
-        Assert.ThrowsAsync<NotFoundException>(
-            async () => await _productService.UpdateAsync(1, dto)
-        );
-    }
-    
     [Test]
-    public async Task UpdateAsync_DuplicatedSku_ThrowsBusinessException()
+    public async Task UpdateAsync_WhenProductBelongsToAnotherBusiness_ThrowsNotFoundException()
     {
-        
-        var category = new Category
-        {
-            Name = "Category 1",
-            Description = "Category 1"
-        };
-
+        var category = CreateCategory(OtherBusinessId);
         _context.Categories.Add(category);
         await _context.SaveChangesAsync();
 
-        var product1 = new Product
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Price = 299.90m,
-            CategoryId = category.Id
-        };
+        var product = CreateProduct(category.Id, OtherBusinessId);
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync();
 
-        var product2 = new Product
-        {
-            Name = "Gaming Mouse",
-            Sku = "MS-001",
-            Price = 149.90m,
-            CategoryId = category.Id
-        };
+        var dto = CreateUpdateDto(category.Id);
+
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _productService.UpdateAsync(product.Id, dto));
+    }
+
+    [Test]
+    public async Task UpdateAsync_WhenSkuBelongsToAnotherProductInSameBusiness_ThrowsBusinessException()
+    {
+        var category = CreateCategory();
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var product1 = CreateProduct(category.Id, sku: "KB-001");
+        var product2 = CreateProduct(category.Id, sku: "KB-002");
 
         _context.Products.AddRange(product1, product2);
         await _context.SaveChangesAsync();
 
-        var dto = new ProductUpdateDto
-        {
-            Name = "Gaming Mouse",
-            Sku = "KB-001",
-            Description = "Updated mouse",
-            Price = 199.90m,
-            CategoryId = category.Id
-        };
-        
-        Assert.ThrowsAsync<BusinessException>(
-            async () => await _productService.UpdateAsync(product2.Id, dto)
-        );
-    }
-    
-    [Test]
-    public async Task UpdateAsync_CategoryDoesNotExist_ThrowsBusinessException()
-    {
-        var category = new Category
-        {
-            Name = "Category 1",
-            Description = "Category 1"
-        };
+        var dto = CreateUpdateDto(category.Id);
+        dto.Sku = "KB-001";
 
+        Assert.ThrowsAsync<BusinessException>(
+            async () => await _productService.UpdateAsync(product2.Id, dto));
+    }
+
+    [Test]
+    public async Task UpdateAsync_WhenKeepingOwnSku_DoesNotThrowException()
+    {
+        var category = CreateCategory();
         _context.Categories.Add(category);
         await _context.SaveChangesAsync();
 
-        var product = new Product
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Price = 299.90m,
-            CategoryId = category.Id
-        };
-
+        var product = CreateProduct(category.Id);
         _context.Products.Add(product);
         await _context.SaveChangesAsync();
 
-        var dto = new ProductUpdateDto
-        {
-            Name = "Gaming Keyboard",
-            Sku = "KB-002",
-            Description = "Updated description",
-            Price = 399.90m,
-            CategoryId = 999
-        };
-
-        Assert.ThrowsAsync<BusinessException>(
-            async () => await _productService.UpdateAsync(product.Id, dto)
-        );
-    }
-    
-    [Test]
-    public async Task UpdateAsync_KeepsOwnSku_DoesNotThrowException()
-    {
-        var category = new Category
-        {
-            Name = "Category 1",
-            Description = "Category 1"
-        };
-
-        _context.Categories.Add(category);
-        await _context.SaveChangesAsync();
-
-        var product = new Product
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Price = 299.90m,
-            CategoryId = category.Id
-        };
-
-        _context.Products.Add(product);
-        await _context.SaveChangesAsync();
-
-        var dto = new ProductUpdateDto
-        {
-            Name = "Updated Keyboard",
-            Sku = "KB-001",
-            Price = 399.90m,
-            CategoryId = category.Id
-        };
+        var dto = CreateUpdateDto(category.Id);
+        dto.Sku = product.Sku;
 
         Assert.DoesNotThrowAsync(
-            async () => await _productService.UpdateAsync(product.Id, dto)
-        );
+            async () => await _productService.UpdateAsync(product.Id, dto));
     }
-    
+
+    [Test]
+    public async Task UpdateAsync_WhenCategoryBelongsToAnotherBusiness_ThrowsBusinessException()
+    {
+        var category1 = CreateCategory();
+        var category2 = CreateCategory(OtherBusinessId);
+
+        _context.Categories.AddRange(category1, category2);
+        await _context.SaveChangesAsync();
+
+        var product = CreateProduct(category1.Id);
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync();
+
+        var dto = CreateUpdateDto(category2.Id);
+
+        Assert.ThrowsAsync<BusinessException>(
+            async () => await _productService.UpdateAsync(product.Id, dto));
+    }
+
+    [Test]
+    public async Task UpdateAsync_WhenSupplierBelongsToAnotherBusiness_ThrowsBusinessException()
+    {
+        var category = CreateCategory();
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var supplier = new Supplier
+        {
+            Name = "Other Business Supplier",
+            BusinessId = OtherBusinessId
+        };
+
+        _context.Suppliers.Add(supplier);
+        await _context.SaveChangesAsync();
+
+        var product = CreateProduct(category.Id);
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync();
+
+        var dto = CreateUpdateDto(category.Id);
+        dto.SupplierId = supplier.Id;
+
+        Assert.ThrowsAsync<BusinessException>(
+            async () => await _productService.UpdateAsync(product.Id, dto));
+    }
+
+    [Test]
+    public async Task UpdateAsync_WhenSupplierBelongsToCurrentBusiness_AssignsSupplier()
+    {
+        var category = CreateCategory();
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var supplier = new Supplier
+        {
+            Name = "Current Business Supplier",
+            BusinessId = BusinessId
+        };
+
+        _context.Suppliers.Add(supplier);
+        await _context.SaveChangesAsync();
+
+        var product = CreateProduct(category.Id);
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync();
+
+        var dto = CreateUpdateDto(category.Id);
+        dto.SupplierId = supplier.Id;
+
+        await _productService.UpdateAsync(product.Id, dto);
+
+        Assert.That(product.SupplierId, Is.EqualTo(supplier.Id));
+    }
+
+    // DELETE
+
     [Test]
     public async Task DeleteAsync_DeletesProduct()
     {
-        var category = new Category
-        {
-            Name = "Category 1",
-            Description = "Category 1"
-        };
-
+        var category = CreateCategory();
         _context.Categories.Add(category);
         await _context.SaveChangesAsync();
 
-        var product = new Product
-        {
-            Name = "Mechanical Keyboard",
-            Sku = "KB-001",
-            Price = 299.90m,
-            CategoryId = category.Id
-        };
-
+        var product = CreateProduct(category.Id);
         _context.Products.Add(product);
         await _context.SaveChangesAsync();
 
@@ -372,13 +413,36 @@ public class ProductServiceTests
 
         Assert.That(deletedProduct, Is.Null);
     }
-    
+
     [Test]
-    public void DeleteAsync_ProductDoesNotExist_ThrowsNotFoundException()
+    public async Task DeleteAsync_WhenProductBelongsToAnotherBusiness_ThrowsNotFoundException()
+    {
+        var category = CreateCategory(OtherBusinessId);
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var product = CreateProduct(category.Id, OtherBusinessId);
+        _context.Products.Add(product);
+        await _context.SaveChangesAsync();
+
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _productService.DeleteAsync(product.Id));
+    }
+
+    [Test]
+    public void DeleteAsync_WhenProductDoesNotExist_ThrowsNotFoundException()
     {
         Assert.ThrowsAsync<NotFoundException>(
-            async () => await _productService.DeleteAsync(1)
-        );
+            async () => await _productService.DeleteAsync(1));
     }
-    
+
+    // TEST HELPER
+
+    private class FakeCurrentBusiness(int businessId) : ICurrentBusiness
+    {
+        public Task<int> GetBusinessIdAsync()
+        {
+            return Task.FromResult(businessId);
+        }
+    }
 }

@@ -18,4 +18,6 @@ public class ProductResponseDto
     
     public int CategoryId { get; set; }
     
+    public int? SupplierId { get; set; }
+    
 }

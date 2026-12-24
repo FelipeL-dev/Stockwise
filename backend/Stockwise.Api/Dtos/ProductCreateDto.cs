@@ -21,4 +21,6 @@ public class ProductCreateDto
     
     [Range(1, int.MaxValue)]
     public int CategoryId { get; set; }
+    
+    public int? SupplierId { get; set; }
 }
