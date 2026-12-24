@@ -77,7 +77,8 @@ public class ProductService : IProductService
             Sku = dto.Sku,
             Description = dto.Description,
             Price = dto.Price,
-            BusinessId = businessId
+            BusinessId = businessId,
+            SupplierId = dto.SupplierId,
         };
 
         if (await _context.Products.AnyAsync(
@@ -139,10 +140,17 @@ public class ProductService : IProductService
         var businessId = await _currentBusiness.GetBusinessIdAsync();
         
         Product? product = await _context.Products.FirstOrDefaultAsync(p => p.Id == id && p.BusinessId == businessId);
-
+        
         if (product is null)
             throw new NotFoundException($"Product with ID {id} was not found.");
+        
+        var hasMovements = await _context.StockMovements
+            .AnyAsync(sm => sm.ProductId == id);
 
+        if (hasMovements)
+            throw new BusinessException(
+                "Cannot delete a product with stock movement history.");
+        
         _context.Products.Remove(product);
         await _context.SaveChangesAsync();
     }

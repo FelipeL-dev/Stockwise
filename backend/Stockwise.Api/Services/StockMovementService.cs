@@ -72,14 +72,14 @@ public class StockMovementService : IStockMovementService
         
         Product? product = await _context.Products.FirstOrDefaultAsync(p => p.Id == productId && p.BusinessId == businessId);
         
+        if(dto.Quantity <= 0)
+            throw new BusinessException("Outgoing stock movements must be positive");
+        
         if(product == null)
             throw new NotFoundException("Product not found");
         
         if(product.Quantity < dto.Quantity)
             throw new BusinessException("Insufficient stock");
-        
-        if(dto.Quantity <= 0)
-            throw new BusinessException("Outgoing stock movements must be positive");
         
         StockMovement stockMovement = new()
         {
