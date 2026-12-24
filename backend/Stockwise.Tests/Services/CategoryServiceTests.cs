@@ -1,4 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿
+using Microsoft.EntityFrameworkCore;
+using Stockwise.Api.Abstractions;
 using Stockwise.Api.Data;
 using Stockwise.Api.Dtos;
 using Stockwise.Api.Entities;
@@ -9,9 +11,20 @@ namespace Stockwise.Tests.Services;
 
 public class CategoryServiceTests
 {
+    private const int BusinessId = 1;
+    private const int OtherBusinessId = 2;
+
     private StockwiseDbContext _context = null!;
     private CategoryService _categoryService = null!;
-    
+
+    private class FakeCurrentBusiness(int businessId) : ICurrentBusiness
+    {
+        public Task<int> GetBusinessIdAsync()
+        {
+            return Task.FromResult(businessId);
+        }
+    }
+
     [SetUp]
     public void Setup()
     {
@@ -20,7 +33,10 @@ public class CategoryServiceTests
             .Options;
 
         _context = new StockwiseDbContext(options);
-        _categoryService = new CategoryService(_context);
+        _categoryService = new CategoryService(
+            _context,
+            new FakeCurrentBusiness(BusinessId)
+        );
     }
 
     [TearDown]
@@ -29,152 +45,201 @@ public class CategoryServiceTests
         await _context.DisposeAsync();
     }
 
-    [Test]
-    public async Task GetAllCategoriesAsync_WhenCategoryExists_ReturnsAllCategories()
+    private Category CreateCategory(int businessId = BusinessId)
     {
-        var category = new Category()
+        return new Category
         {
             Name = "TestCategory",
             Description = "Test category description",
+            BusinessId = businessId
         };
-        await _context.Categories.AddAsync(category);
-        await _context.SaveChangesAsync();
-
-        var result = await _categoryService.GetAllAsync();
-        Assert.That(result.Count, Is.GreaterThan(0));
-        Assert.That(result.First().Name, Is.EqualTo(category.Name));
     }
 
     [Test]
-    public async Task GetAllCategoriesAsync_WhenCategoryDoesNotExist_ReturnsEmptyList()
+    public async Task GetAllCategoriesAsync_WhenCategoriesExist_ReturnsOnlyCurrentBusinessCategories()
+    {
+        var category = CreateCategory();
+        var otherCategory = CreateCategory(OtherBusinessId);
+        otherCategory.Name = "OtherCategory";
+
+        _context.Categories.AddRange(category, otherCategory);
+        await _context.SaveChangesAsync();
+
+        var result = await _categoryService.GetAllAsync();
+
+        Assert.That(result.Count() , Is.EqualTo(1));
+        Assert.That(result.First().Name, Is.EqualTo(category.Name));
+        Assert.That(result.First().Id, Is.EqualTo(category.Id));
+    }
+
+    [Test]
+    public async Task GetAllCategoriesAsync_WhenNoCategoriesExist_ReturnsEmptyList()
     {
         var result = await _categoryService.GetAllAsync();
-        
+
         Assert.That(result, Is.Empty);
     }
 
     [Test]
     public async Task GetCategoryByIdAsync_WhenCategoryExists_ReturnsCategory()
     {
-        Category category = new Category()
-        {
-            Name = "TestCategory",
-            Description = "Test category description",
-        };
-        await _context.Categories.AddAsync(category);
+        var category = CreateCategory();
+
+        _context.Categories.Add(category);
         await _context.SaveChangesAsync();
-        
+
         var result = await _categoryService.GetByIdAsync(category.Id);
-        Assert.That(result, Is.Not.Null);
+
         Assert.That(result.Id, Is.EqualTo(category.Id));
         Assert.That(result.Name, Is.EqualTo(category.Name));
         Assert.That(result.Description, Is.EqualTo(category.Description));
     }
 
     [Test]
-    public void GetCategoryByIdAsync_WhenCategoryDoesNotExist_ThrowsNotFoundException()
+    public async Task GetCategoryByIdAsync_WhenCategoryBelongsToAnotherBusiness_ThrowsNotFoundException()
     {
-        Assert.ThrowsAsync<NotFoundException>(async () => await _categoryService.GetByIdAsync(1));
+        var category = CreateCategory(OtherBusinessId);
+
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _categoryService.GetByIdAsync(category.Id));
     }
 
     [Test]
-    public async Task CreateCategoryAsync_CreatesCategory()
+    public void GetCategoryByIdAsync_WhenCategoryDoesNotExist_ThrowsNotFoundException()
     {
-        var category = new CategoryCreateDto()
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _categoryService.GetByIdAsync(1));
+    }
+
+    [Test]
+    public async Task CreateCategoryAsync_CreatesCategoryWithCurrentBusinessId()
+    {
+        var dto = new CategoryCreateDto
         {
             Name = "TestCategory",
-            Description = "Test category description",
+            Description = "Test category description"
         };
-        
-        var result = await _categoryService.CreateAsync(category);
-        Assert.That(result, Is.Not.Null);
-        Assert.That(result.Name, Is.EqualTo(category.Name));
-        Assert.That(result.Description, Is.EqualTo(category.Description));
+
+        var result = await _categoryService.CreateAsync(dto);
+
+        var createdCategory = await _context.Categories.FindAsync(result.Id);
+
+        Assert.That(result.Name, Is.EqualTo(dto.Name));
+        Assert.That(result.Description, Is.EqualTo(dto.Description));
+        Assert.That(createdCategory!.BusinessId, Is.EqualTo(BusinessId));
     }
 
     [Test]
     public async Task UpdateCategoryAsync_UpdatesCategory()
     {
-        var category = new Category()
-        {
-            Name = "TestCategory",
-            Description = "Test category description",
-        };
+        var category = CreateCategory();
+
         _context.Categories.Add(category);
         await _context.SaveChangesAsync();
 
-        var dto = new CategoryUpdateDto()
+        var dto = new CategoryUpdateDto
         {
-            Name = "TestCategory1",
-            Description = "Test category description2",
+            Name = "UpdatedCategory",
+            Description = "Updated description"
         };
-        
+
         await _categoryService.UpdateAsync(category.Id, dto);
-        
+
         var updatedCategory = await _categoryService.GetByIdAsync(category.Id);
-        
+
         Assert.That(updatedCategory.Name, Is.EqualTo(dto.Name));
         Assert.That(updatedCategory.Description, Is.EqualTo(dto.Description));
     }
 
     [Test]
+    public async Task UpdateCategoryAsync_WhenCategoryBelongsToAnotherBusiness_ThrowsNotFoundException()
+    {
+        var category = CreateCategory(OtherBusinessId);
+
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var dto = new CategoryUpdateDto
+        {
+            Name = "UpdatedCategory",
+            Description = "Updated description"
+        };
+
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _categoryService.UpdateAsync(category.Id, dto));
+    }
+
+    [Test]
     public void UpdateCategoryAsync_WhenCategoryDoesNotExist_ThrowsNotFoundException()
     {
-        var dto = new CategoryUpdateDto()
+        var dto = new CategoryUpdateDto
         {
             Name = "TestCategory",
-            Description = "Test category description",
+            Description = "Test category description"
         };
-        Assert.ThrowsAsync<NotFoundException>(async () => await _categoryService.UpdateAsync(1,dto));
+
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _categoryService.UpdateAsync(1, dto));
     }
 
     [Test]
     public async Task DeleteCategoryAsync_DeletesCategory()
     {
-        Category category = new()
-        {  
-            Id = 1,
-            Name = "TestCategory",
-            Description = "Test category description",
-        };
+        var category = CreateCategory();
+
         _context.Categories.Add(category);
         await _context.SaveChangesAsync();
-        
+
         await _categoryService.DeleteAsync(category.Id);
-        
+
         var deletedCategory = await _context.Categories.FindAsync(category.Id);
-        
+
         Assert.That(deletedCategory, Is.Null);
+    }
+
+    [Test]
+    public async Task DeleteCategoryAsync_WhenCategoryBelongsToAnotherBusiness_ThrowsNotFoundException()
+    {
+        var category = CreateCategory(OtherBusinessId);
+
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _categoryService.DeleteAsync(category.Id));
     }
 
     [Test]
     public void DeleteCategoryAsync_WhenCategoryDoesNotExist_ThrowsNotFoundException()
     {
-        Assert.ThrowsAsync<NotFoundException>(() => _categoryService.DeleteAsync(1));
+        Assert.ThrowsAsync<NotFoundException>(
+            async () => await _categoryService.DeleteAsync(1));
     }
 
     [Test]
-    public async Task DeleteCategoryAsync_WhenProductsOnCategory_ThrowsBusinessException()
+    public async Task DeleteCategoryAsync_WhenProductsExist_ThrowsBusinessException()
     {
-        Product product = new()
+        var category = CreateCategory();
+
+        _context.Categories.Add(category);
+        await _context.SaveChangesAsync();
+
+        var product = new Product
         {
             Name = "TestProduct",
-            Description = "Test category description",
-            Sku =  "TestSku",
+            Description = "Test product description",
+            Sku = "TestSku",
+            CategoryId = category.Id,
+            BusinessId = BusinessId
         };
-        Category category = new()
-        {
-            Id = 1,
-            Name = "TestCategory",
-            Description = "Test category description",
-            Products = [product]
-        };
-        product.CategoryId = category.Id;
-        product.Category = category;
-        _context.Categories.Add(category);
+
         _context.Products.Add(product);
         await _context.SaveChangesAsync();
-        
-        Assert.ThrowsAsync<BusinessException>(async () => await _categoryService.DeleteAsync(category.Id));
+
+        Assert.ThrowsAsync<BusinessException>(
+            async () => await _categoryService.DeleteAsync(category.Id));
     }
 }

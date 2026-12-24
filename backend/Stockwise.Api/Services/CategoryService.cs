@@ -10,10 +10,12 @@ namespace Stockwise.Api.Services;
 public class CategoryService : ICategoryService
 {
     private readonly StockwiseDbContext _context;
+    private readonly ICurrentBusiness _currentBusiness;
     
-    public CategoryService(StockwiseDbContext context)
+    public CategoryService(StockwiseDbContext context, ICurrentBusiness currentBusiness)
     {
         _context = context;
+        _currentBusiness = currentBusiness;
     }
 
     private static CategoryResponseDto MapToResponseDto(Category category)
@@ -30,13 +32,22 @@ public class CategoryService : ICategoryService
 
     public async Task<IEnumerable<CategoryResponseDto>> GetAllAsync()
     {
-        var categories = await _context.Categories.Select(category => MapToResponseDto(category)).ToListAsync();
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
+        
+        var categories = await _context.Categories.Where(c => c.BusinessId == businessId).Select(c => new CategoryResponseDto()
+        {
+            Id = c.Id,
+            Name = c.Name,
+            Description = c.Description
+        }).ToListAsync();
         return categories;
     }
 
     public async Task<CategoryResponseDto> GetByIdAsync(int id)
     {
-        var category = _context.Categories.Find(id);
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
+        
+        var category = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id &&  c.BusinessId == businessId);
         
         if(category == null)
             throw new NotFoundException("Category not found");
@@ -46,12 +57,15 @@ public class CategoryService : ICategoryService
 
     public async Task<CategoryResponseDto> CreateAsync(CategoryCreateDto dto)
     {
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
+        
         Category category = new()
         {
             Name = dto.Name,
             Description = dto.Description,
+            BusinessId = businessId
         };
-        
+
         _context.Categories.Add(category);
         await _context.SaveChangesAsync();
 
@@ -60,7 +74,9 @@ public class CategoryService : ICategoryService
     
     public async Task UpdateAsync(int id, CategoryUpdateDto dto)
     {
-        Category? category = await _context.Categories.FindAsync(id);
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
+        
+        Category? category = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id &&  c.BusinessId == businessId);
         
         if (category == null)
             throw new NotFoundException("Category not found");
@@ -72,11 +88,17 @@ public class CategoryService : ICategoryService
     
     public async Task DeleteAsync(int id)
     {
-        var category = await _context.Categories.FindAsync(id);
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
+        
+        var category = await _context.Categories.FirstOrDefaultAsync(c => c.Id == id &&  c.BusinessId == businessId);
         
         if (category == null)
             throw new NotFoundException("Category not found");
-        if(category.Products.Count != 0)
+        
+        var hasProducts = await _context.Products
+            .AnyAsync(p => p.CategoryId == id && p.BusinessId == businessId);
+
+        if (hasProducts)
             throw new BusinessException("You cannot delete categories with products in them");
         
         _context.Categories.Remove(category);
