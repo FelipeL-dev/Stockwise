@@ -11,10 +11,12 @@ namespace Stockwise.Api.Services;
 public class StockMovementService : IStockMovementService
 {
     private readonly StockwiseDbContext _context;
+    private readonly ICurrentBusiness _currentBusiness;
     
-    public StockMovementService(StockwiseDbContext context)
+    public StockMovementService(StockwiseDbContext context, ICurrentBusiness currentBusiness)
     {
         _context = context;
+        _currentBusiness = currentBusiness;
     }
 
     private static StockMovementResponseDto MapToResponseDto(StockMovement stockMovement)
@@ -34,10 +36,15 @@ public class StockMovementService : IStockMovementService
 
     public async Task<StockMovementResponseDto> RegisterIncomingAsync(int productId, StockMovementCreateDto dto)
     {
-        Product? product =  await _context.Products.FindAsync(productId);
+
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
+        Product? product =  await _context.Products.FirstOrDefaultAsync(p  => p.Id == productId && p.BusinessId == businessId);
         
         if(product == null)
             throw new NotFoundException("Product not found");
+        
+        if(dto.Quantity <= 0)
+            throw new BusinessException("Incoming stock movements must be positive");
         
         StockMovement stockMovement = new()
         {
@@ -51,6 +58,7 @@ public class StockMovementService : IStockMovementService
             Product = product
         };
         
+        
         _context.StockMovements.Add(stockMovement);
         product.Quantity += stockMovement.Movement;
         await _context.SaveChangesAsync();
@@ -60,13 +68,18 @@ public class StockMovementService : IStockMovementService
 
     public async Task<StockMovementResponseDto> RegisterOutgoingAsync(int productId, StockMovementCreateDto dto)
     {
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
         
-        Product? product = await _context.Products.FindAsync(productId);
+        Product? product = await _context.Products.FirstOrDefaultAsync(p => p.Id == productId && p.BusinessId == businessId);
+        
         if(product == null)
             throw new NotFoundException("Product not found");
         
         if(product.Quantity < dto.Quantity)
             throw new BusinessException("Insufficient stock");
+        
+        if(dto.Quantity <= 0)
+            throw new BusinessException("Outgoing stock movements must be positive");
         
         StockMovement stockMovement = new()
         {
@@ -89,13 +102,18 @@ public class StockMovementService : IStockMovementService
 
     public async Task<StockMovementResponseDto> RegisterAdjustmentAsync(int productId, StockMovementCreateAdjustmentDto dto)
     {
-        Product? product = await _context.Products.FindAsync(productId);
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
+        
+        Product? product = await _context.Products.FirstOrDefaultAsync(p =>  p.Id == productId && p.BusinessId == businessId);
         
         if(product == null)
             throw new NotFoundException("Product not found");
         
         if(product.Quantity  == dto.Quantity)
                 throw new  BusinessException("Adjustment quantity must differ from current stock");
+        
+        if (dto.Quantity < 0)
+            throw new BusinessException("Adjustment quantity cannot be negative");
         
         StockMovement stockMovement = new()
         {
@@ -117,7 +135,9 @@ public class StockMovementService : IStockMovementService
 
     public async Task<StockMovementResponseDto> GetByIdAsync(int id)
     {
-        StockMovement? stockMovement = await _context.StockMovements.FindAsync(id);
+        var  businessId = await _currentBusiness.GetBusinessIdAsync();
+        
+        StockMovement? stockMovement = await _context.StockMovements.FirstOrDefaultAsync(sm => sm.Id == id && sm.Product.BusinessId == businessId);
         
         if(stockMovement == null)
             throw new NotFoundException("Stock Movement not found");
@@ -127,11 +147,13 @@ public class StockMovementService : IStockMovementService
 
     public async Task<IEnumerable<StockMovementResponseDto>> GetByProductIdAsync(int productId)
     {
-        if (!await _context.Products.AnyAsync(p => p.Id == productId))
+        var businessId = await _currentBusiness.GetBusinessIdAsync();
+        
+        if (!await _context.Products.AnyAsync(p => p.Id == productId &&  p.BusinessId == businessId))
             throw new NotFoundException("Product not found");
 
         var stockMovements = await _context.StockMovements
-            .Where(m => m.ProductId == productId)
+            .Where(m => m.ProductId == productId && m.Product.BusinessId == businessId)
             .Select(m => new StockMovementResponseDto
             {
                 Id = m.Id,
